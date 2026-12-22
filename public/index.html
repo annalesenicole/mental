@@ -275,6 +275,22 @@ select.tsel{border:0;background:var(--chip);border-radius:99px;padding:4px 10px;
 .ned ul,.ned ol{padding-left:24px}
 .ned h2{font-family:'Inter Tight';font-weight:800;letter-spacing:-.03em;font-size:1.6em;line-height:1.15;margin:.4em 0 .2em}
 
+/* wheel */
+.wwrap{position:relative;width:min(84vw,380px);aspect-ratio:1;margin:6px auto 0}
+.wwrap svg{width:100%;height:100%;display:block}
+#wg{transform-origin:50% 50%;transition:transform 4.4s cubic-bezier(.12,.72,.08,1)}
+.wptr{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:26px solid var(--ink);filter:drop-shadow(0 2px 4px rgba(0,0,0,.25));z-index:2}
+.whub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22%;aspect-ratio:1;border-radius:99px;background:var(--card);border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 13px 'Inter Tight';letter-spacing:-.02em;color:var(--ink);cursor:pointer;box-shadow:0 0 24px rgba(196,148,115,.6)}
+.wres{text-align:center;margin:16px 0 4px;min-height:74px}
+.wres .wl{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.wres .wt{font-family:'Inter Tight';font-weight:900;font-size:clamp(24px,4.5vw,34px);letter-spacing:-.04em;line-height:1.05;margin-top:6px;text-transform:lowercase}
+.wsec{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}
+.wit{display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.wit span{flex:1;min-width:0;text-transform:lowercase}
+.wit .pill{padding:5px 10px;font-size:11px}
+.wit .pill.lo.on{background:var(--powder);border-color:var(--powder);color:#17181a}
+.wit .pill.hi.on{background:var(--rust);border-color:var(--rust);color:#fff}
+
 /* modal */
 #modal{position:fixed;inset:0;z-index:40;display:none;background:rgba(10,11,9,.5);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:auto;padding:max(24px,env(safe-area-inset-top)) 12px 40px}
 #modal.on{display:block}
@@ -326,7 +342,7 @@ select.in{appearance:none;-webkit-appearance:none}
 <div id="toast"></div>
 <div class="grain"></div>
 <script>
-const BUILD='dec 7 · 12:08';
+const BUILD='dec 22 · 18:39';
 const KEY='mental_state_v1',TK='mental_token',THK='mental_theme';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
@@ -671,7 +687,7 @@ PG.notes=()=>{
   <select class="tsel2" id="nfont" data-ch="nfont"><option value="">font</option>${NFONTS.map(([f,l])=>`<option value="${f}" style="font-family:'${f}'">${l}</option>`).join('')}</select>
   <select class="tsel2" id="nsize" data-ch="nsize"><option value="">size</option>${NSIZES.map(z=>`<option value="${z}">${z}</option>`).join('')}</select><span class="nsep"></span>
   <button class="tb2" data-keep data-act="nfmt" data-c="insertUnorderedList" title="bullets">•</button><button class="tb2" data-keep data-act="nfmt" data-c="h2" title="heading">H</button><button class="tb2" data-keep data-act="nfmt" data-c="removeFormat" title="clear formatting">⌫</button>
-  <span class="sp"></span><button class="btn danger" data-act="ndel">delete tab</button></div>
+  <span class="sp"></span><button class="btn" data-act="wopen">◎ spin the wheel</button><button class="btn danger" data-act="ndel">delete tab</button></div>
   <div class="nhead"><input class="ntitle" id="n-title" value="${esc(n.title||'')}" placeholder="untitled" data-in="ntitle"><span class="nmeta">${when?'edited '+when.toLocaleDateString([], {month:'short',day:'numeric'}).toLowerCase()+' · '+when.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}).toLowerCase():''}</span></div>
   <div class="ned" id="ned" contenteditable="true" spellcheck="true" data-ph="start writing…">${cleanHtml(n.html)}</div></div>`:empty('make your first tab'));
 };
@@ -685,6 +701,37 @@ function nWrap(prop,val){const e=$('#ned'),sel=getSelection();if(!sel.rangeCount
  const nr=document.createRange();nr.selectNodeContents(sp);sel.removeAllRanges();sel.addRange(nr);NRANGE=nr.cloneRange()}
 document.addEventListener('selectionchange',()=>{const e=$('#ned');if(!e)return;const s=getSelection();if(s.rangeCount&&e.contains(s.anchorNode)){NRANGE=s.getRangeAt(0).cloneRange();nState()}});
 document.addEventListener('mousedown',e=>{if(e.target.closest('[data-keep]'))e.preventDefault()});
+
+/* spin the wheel (works on every note tab) */
+let WH=null;
+const WCOL=['#47573c','#8a3917','#acc6db','#c49473','#263822','#b0623a','#2f5e8e','#a9ab95','#566d73','#cfcac3'];
+const WLT=c=>['#acc6db','#c49473','#a9ab95','#cfcac3'].includes(c);
+function noteLines(html){const root=new DOMParser().parseFromString('<div>'+String(html||'')+'</div>','text/html').body.firstChild,out=[];let cur=[];
+ const flush=()=>{const t=cur.map(x=>x.t).join('').replace(/\s+/g,' ').trim();if(t)out.push({t,h:cur.filter(x=>x.t.trim()).every(x=>x.b)&&t.length<70});cur=[]};
+ const isB=el=>/^(B|STRONG|H2)$/.test(el.tagName)||/bold|[6-9]00/.test((el.style&&el.style.fontWeight)||'');
+ (function walk(node,b){for(const c of node.childNodes){if(c.nodeType===3){cur.push({t:c.textContent,b});continue}if(c.nodeType!==1)continue;if(c.tagName==='BR'){flush();continue}const blk=/^(DIV|P|H2|LI|UL|OL|BLOCKQUOTE)$/.test(c.tagName);if(blk)flush();walk(c,b||isB(c));if(blk)flush()}})(root,false);flush();return out}
+function noteSecs(n){const secs=[];let cur=null;noteLines(n.html).forEach(l=>{if(l.h){cur={name:l.t,items:[]};secs.push(cur)}else{if(!cur){cur={name:'other',items:[]};secs.push(cur)}cur.items.push(l.t)}});return secs.filter(x=>x.items.length)}
+function wNote(){return S.notes.find(n=>n.id===(WH&&WH.id))}
+function wCfg(n){n.wheel=n.wheel&&typeof n.wheel==='object'?n.wheel:{};n.wheel.off=n.wheel.off||[];n.wheel.en=n.wheel.en||{};n.wheel.hist=n.wheel.hist||[];return n.wheel}
+function wPool(n){const c=wCfg(n),out=[];noteSecs(n).forEach(sec=>{if(c.off.includes(sec.name))return;sec.items.forEach(t=>{const e=c.en[t];if(WH.en==='all'||!e||e===WH.en)out.push({t,sec:sec.name})})});return out}
+function wSvg(pool){const N=pool.length,a=360/N,r=146,C=150,pt=d=>{const q=d*Math.PI/180;return[(C+r*Math.sin(q)).toFixed(2),(C-r*Math.cos(q)).toFixed(2)]};
+ if(N===1)return`<circle cx="150" cy="150" r="${r}" fill="${WCOL[0]}"/><text x="150" y="90" text-anchor="middle" fill="#fff" font-size="12" font-weight="700" font-family="Instrument Sans">${esc(pool[0].t.slice(0,28))}</text>`;
+ const fs=N<=8?11.5:N<=14?10:8.5,max=N<=8?24:N<=14?20:17;
+ return pool.map((x,i)=>{const s0=i*a,s1=(i+1)*a,[x0,y0]=pt(s0),[x1,y1]=pt(s1),col=WCOL[(i===N-1&&(N-1)%WCOL.length===0)?1:i%WCOL.length],lab=x.t.length>max?x.t.slice(0,max-1)+'…':x.t;
+  return`<path d="M150 150 L${x0} ${y0} A${r} ${r} 0 ${a>180?1:0} 1 ${x1} ${y1} Z" fill="${col}" stroke="var(--card)" stroke-width="1.5"/><g transform="rotate(${(s0+a/2>180?s0+a/2+90:s0+a/2-90).toFixed(2)} 150 150)"><text x="${s0+a/2>180?C-36:C+36}" text-anchor="${s0+a/2>180?'end':'start'}" y="150" dominant-baseline="middle" fill="${WLT(col)?'#17181a':'#fff'}" font-size="${fs}" font-weight="700" font-family="Instrument Sans">${esc(lab.toLowerCase())}</text></g>`}).join('')}
+function renderWheel(){const n=wNote();if(!n)return closeModal();const c=wCfg(n),secs=noteSecs(n),pool=wPool(n);
+ const chips=secs.length>1?`<div class="seg" style="justify-content:center">${secs.map(x=>`<button class="pill ${c.off.includes(x.name)?'':'on'}" data-act="wsec" data-v="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>`:'';
+ const ens=`<div class="seg" style="justify-content:center;margin-top:8px">${[['all','any energy'],['low','low energy'],['high','high energy']].map(([k,l])=>`<button class="pill ${WH.en===k?'on':''}" data-act="wen" data-v="${k}">${l}</button>`).join('')}</div>`;
+ const wheel=pool.length?`<div class="wwrap"><div class="wptr"></div><svg viewBox="0 0 300 300"><g id="wg" style="transform:rotate(${WH.rot}deg);transition:none">${wSvg(pool)}</g></svg><div class="whub" data-act="wspin">spin</div></div>`:`<div class="empty" style="margin-top:14px">${secs.length?'nothing matches — turn on a section or switch energy':'make a section by typing a <b>bold</b> line, with the options on the lines under it'}</div>`;
+ const res=WH.res?`<div class="wl">${esc(WH.res.sec)}</div><div class="wt">${esc(WH.res.t)}</div><div class="row" style="justify-content:center;margin-top:12px;flex-wrap:wrap"><button class="btn p" data-act="wspin">spin again</button><button class="btn ghost" data-act="wtodo">add to to do this week</button></div>`:pool.length?`<div class="wl">${pool.length} option${pool.length===1?'':'s'} on the wheel</div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn p" data-act="wspin">spin</button></div>`:'';
+ const hist=c.hist.length?`<div class="wsec">recent spins</div>${c.hist.slice(0,5).map(h=>`<div class="wit"><span>${esc(h.t)}</span><span class="cm" style="flex:none">${esc(nice(h.d))}</span></div>`).join('')}`:'';
+ const edit=WH.edit?`<div class="wsec">tag each option's energy · untagged ones show up for both</div>${secs.map(sec=>`<div class="sub" style="margin:12px 0 2px;color:var(--ink)">${esc(sec.name)}</div>${sec.items.map(t=>{const e=c.en[t]||'';return`<div class="wit"><span>${esc(t)}</span><button class="pill lo ${e==='low'?'on':''}" data-act="wtag" data-e="low" data-t="${esc(t)}">low</button><button class="pill hi ${e==='high'?'on':''}" data-act="wtag" data-e="high" data-t="${esc(t)}">high</button></div>`}).join('')}`).join('')}`:'';
+ $('#modal').innerHTML=`<div class="sheet wide"><div class="sh"><h3>${esc(n.title||'spin the wheel')}</h3><button class="pill" data-act="wedit">${WH.edit?'done tagging':'tag energy'}</button><button class="pill" data-act="edx">×</button></div>${chips}${ens}${wheel}<div class="wres" id="wres">${res}</div>${edit}${hist}</div>`;
+}
+function wSpin(){const n=wNote();if(!n||WH.spinning)return;const pool=wPool(n);if(!pool.length)return;const N=pool.length,a=360/N,i=Math.floor(Math.random()*N),c=(i+.5)*a,jit=(Math.random()-.5)*a*.6;
+ const cur=((WH.rot%360)+360)%360,need=(((-c-jit)-cur)%360+360)%360;WH.rot=WH.rot+360*6+need;WH.spinning=true;WH.res=null;
+ const g=$('#wg');if(!g)return;const r=$('#wres');if(r)r.innerHTML='<div class="wl">spinning…</div>';void g.getBoundingClientRect();g.style.transition='';g.style.transform=`rotate(${WH.rot}deg)`;
+ setTimeout(()=>{WH.spinning=false;const pick=pool[i];WH.res=pick;const cf=wCfg(n);cf.hist.unshift({t:pick.t,sec:pick.sec,d:today()});cf.hist=cf.hist.slice(0,12);touch(false);if(WH&&$('#wg'))renderWheel()},4500)}
 
 /* ---------- editor ---------- */
 const JF=[
@@ -763,7 +810,7 @@ function renderEd(){
  <div class="sf">${ED.isNew?'<span></span>':'<button class="btn danger" data-act="eddel">delete</button>'}<div class="row"><button class="btn ghost" data-act="edx">cancel</button><button class="btn p" data-act="edsave">save</button></div></div></div>`;
  if(fid){const n=document.getElementById(fid);if(n){n.focus({preventScroll:true});try{if(ss!=null)n.setSelectionRange(ss,se)}catch(e){}}}
 }
-function closeModal(){ED=null;$('#modal').classList.remove('on');$('#modal').innerHTML='';document.body.style.overflow=''}
+function closeModal(){ED=null;WH=null;$('#modal').classList.remove('on');$('#modal').innerHTML='';document.body.style.overflow=''}
 function closeEd(save){
  if(!ED){if($('#modal').classList.contains('on'))closeModal();return}const e=ED;
  if(save){const arr=KINDS[e.kind].arr(),i=arr.findIndex(x=>x.id===e.d.id);if(e.kind==='mani'){if(e.d.status==='done'&&!e.d.doneAt)e.d.doneAt=today();if(e.d.status!=='done')delete e.d.doneAt}if(i>=0)arr[i]=e.d;else arr.unshift(e.d);e.orig.filter(u=>!e.d.photos.includes(u)).forEach(delPhoto)}
@@ -842,6 +889,14 @@ const ACT={
  ntab(el){NT=el.dataset.id;localStorage.setItem('mental_note_tab',NT);NRANGE=null;render()},
  ndel(){const n=curNote();if(!n)return;if(!confirm(`delete "${n.title||'untitled'}"?`))return;const i=S.notes.indexOf(n);S.notes.splice(i,1);const nx=S.notes[Math.max(0,i-1)];NT=nx?nx.id:'';touch()},
  nfmt(el){if(!nRestore())return;const c=el.dataset.c;document.execCommand('styleWithCSS',false,true);if(c==='h2'){const cur=document.queryCommandValue('formatBlock').toLowerCase();document.execCommand('formatBlock',false,cur==='h2'?'div':'h2')}else document.execCommand(c,false,null);nSave();nState()},
+ /* wheel */
+ wopen(){const n=curNote();if(!n)return;nSave();WH={id:n.id,en:'all',rot:0,res:null,edit:false,spinning:false};ED=null;renderWheel();$('#modal').classList.add('on');$('#modal').scrollTop=0;document.body.style.overflow='hidden'},
+ wspin(){wSpin()},
+ wsec(el){if(WH.spinning)return;const c=wCfg(wNote()),v=el.dataset.v;c.off=c.off.includes(v)?c.off.filter(x=>x!==v):[...c.off,v];WH.res=null;touch(false);renderWheel()},
+ wen(el){if(WH.spinning)return;WH.en=el.dataset.v;WH.res=null;renderWheel()},
+ wedit(){if(WH.spinning)return;WH.edit=!WH.edit;renderWheel()},
+ wtag(el){const c=wCfg(wNote()),t=el.dataset.t,e=el.dataset.e;if(c.en[t]===e)delete c.en[t];else c.en[t]=e;touch(false);renderWheel()},
+ wtodo(){if(!WH||!WH.res)return;const d=new Date(),sun=addD(today(),(7-d.getDay())%7);S.todos.push({id:uid(),t:WH.res.t,list:S.todoLists.includes('self-care')?'self-care':'',due:sun,c:false,star:false,created:Date.now()});touch(false);toast('added to to do · due sunday')},
  /* to do */
  tadd(){const n=$('#tadd'),v=(n&&n.value||'').trim();if(!v)return toast('type a to do first');S.todos.push({id:uid(),t:v,list:$('#tnl').value,due:$('#tnd').value,c:false,star:false,created:Date.now()});touch();const m=$('#tadd');if(m){m.value='';m.focus()}},
  tck(el){const t=S.todos.find(x=>x.id===el.dataset.id);if(!t)return;t.c=!t.c;if(t.c)t.doneAt=Date.now();else delete t.doneAt;touch()},

@@ -295,6 +295,7 @@ select.tsel{border:0;background:var(--chip);border-radius:99px;padding:4px 10px;
 .mboard{columns:4 210px;column-gap:12px}
 .btile{break-inside:avoid;display:block;margin-bottom:12px;border-radius:18px;overflow:hidden;position:relative;background:var(--chip);cursor:pointer;box-shadow:var(--shadow)}
 .btile img{width:100%;display:block}
+.btile .bgif{position:absolute;top:8px;left:8px;font-size:10px;letter-spacing:.08em}
 .btile .bcap{position:absolute;left:0;right:0;bottom:0;padding:24px 12px 10px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(180deg,transparent,rgba(0,0,0,.55));line-height:1.3}
 .btile.mt{outline:1px dashed var(--line);outline-offset:-1px}
 .btile.glow{box-shadow:0 0 0 2px var(--peach),0 0 28px rgba(138,57,23,.35)}
@@ -358,7 +359,7 @@ select.in{appearance:none;-webkit-appearance:none}
 <div id="toast"></div>
 <div class="grain"></div>
 <script>
-const BUILD='dec 22 · 23:21';
+const BUILD='dec 22 · 23:32';
 const KEY='mental_state_v1',TK='mental_token',THK='mental_theme';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
@@ -457,7 +458,14 @@ function safePull(){if(MODE!=='cloud'||!TOKEN||!S)return;if(Date.now()-lastPull<
 function loadLocal(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}S=norm(d)}
 async function delPhoto(u){if(MODE==='cloud'&&typeof u==='string'&&u.startsWith('http')&&u.includes('/mental/'))api('upload',{method:'POST',body:{action:'delete',url:u}}).catch(()=>{})}
 function compress(file,max,q){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,max/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',q))};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('not an image'))};img.src=u})}
-async function upPhoto(file){const cloud=MODE==='cloud';const data=await compress(file,cloud?1800:1000,cloud?.85:.78);if(!cloud)return data;const r=await api('upload',{method:'POST',body:{data}});return r.url}
+const isGif=f=>f.type==='image/gif'||/\.gif$/i.test(f.name||'');
+const readUrl=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(new Error('could not read file'));r.readAsDataURL(f)});
+function normImg(u){u=String(u||'').trim();const g=u.match(/giphy\.com\/(?:gifs|stickers|embed|clips)\/(?:[\w-]*-)?([A-Za-z0-9]{8,})(?:[/?#]|$)/)||u.match(/(?:media\d?|i)\.giphy\.com\/media\/(?:v1\.[^/]+\/)?([A-Za-z0-9]+)\//);if(g)return`https://media.giphy.com/media/${g[1]}/giphy.gif`;return u}
+function imgLinkOk(u){if(/tenor\.com\/view\//.test(u)){toast('for tenor: tap and hold the gif → copy image address, then paste that');return false}if(!/^https?:\/\//.test(u)){toast('paste a full image or gif link');return false}return true}
+const gifUrl=u=>/\.gif(\?|$)/i.test(u||'')||/^data:image\/gif/.test(u||'');
+async function upPhoto(file){const cloud=MODE==='cloud';
+ if(isGif(file)){const lim=cloud?3.2e6:1.5e6;if(file.size>lim)throw new Error(`that gif is over ${cloud?'3':'1.5'}mb — paste its link instead`);const data=await readUrl(file);if(!cloud)return data;const r=await api('upload',{method:'POST',body:{data:data.replace(/^data:[^;]*;/,'data:image/gif;')}});return r.url}
+const data=await compress(file,cloud?1800:1000,cloud?.85:.78);if(!cloud)return data;const r=await api('upload',{method:'POST',body:{data}});return r.url}
 async function upMany(files){const out=[];const list=[...files].filter(f=>/^image\//.test(f.type)||/\.(heic|heif|jpe?g|png|webp|gif)$/i.test(f.name));if(!list.length)return out;toast(list.length>1?`uploading ${list.length} photos`:'uploading');for(const f of list){try{out.push(await upPhoto(f))}catch(e){toast(e.message||'upload failed')}}return out}
 
 /* ---------- videos ---------- */
@@ -599,9 +607,9 @@ function boardHtml(){
  const own=S.board.filter(b=>f.bcat==='all'||b.cat===f.bcat);
  const fromM=f.withm?S.mani.filter(m=>(m.photos||[]).length&&(f.bcat==='all'||m.cat===f.bcat)).flatMap(m=>m.photos.map(u=>({mid:m.id,url:u,cap:m.name,done:m.status==='done'}))):[];
  const tile=b=>{if(b.kind==='word'){const [bg,fg]=BCOL[(b.col||0)%BCOL.length];return`<div class="btile word" draggable="true" data-bid="${b.id}" style="background:${bg};color:${fg}"><textarea rows="1" id="bw-${b.id}" data-in="bword" data-id="${b.id}" placeholder="type it into being">${esc(b.t||'')}</textarea><div class="bctl"><button data-act="bcol" data-id="${b.id}">color</button><button data-act="bx" data-id="${b.id}">×</button></div></div>`}
-  return`<div class="btile" draggable="true" data-bid="${b.id}" data-act="bview" data-id="${b.id}"><img src="${esc(b.url)}" alt="" loading="lazy">${b.cap?`<div class="bcap">${esc(b.cap)}</div>`:''}</div>`};
+  return`<div class="btile" draggable="true" data-bid="${b.id}" data-act="bview" data-id="${b.id}"><img src="${esc(b.url)}" alt="" loading="lazy" draggable="false">${gifUrl(b.url)?'<span class="mini solid bgif">gif</span>':''}${b.cap?`<div class="bcap">${esc(b.cap)}</div>`:''}</div>`};
  const mtile=m=>`<div class="btile mt ${m.done?'glow':''}" data-act="open" data-kind="mani" data-id="${m.mid}"><img src="${esc(m.url)}" alt="" loading="lazy"><div class="bcap">${m.done?'✦ ':''}${esc(m.cap||'')}</div></div>`;
- return`<div class="bar" style="margin-top:-6px"><label class="btn p">+ photos<input type="file" accept="image/*" multiple hidden data-ch="bup"></label><button class="btn" data-act="bword">+ words</button><input class="search" id="blink" placeholder="or paste an image link + enter" data-key="blink"></div>
+ return`<div class="bar" style="margin-top:-6px"><label class="btn p">+ photos & gifs<input type="file" accept="image/*,.gif" multiple hidden data-ch="bup"></label><button class="btn" data-act="bword">+ words</button><input class="search" id="blink" placeholder="or paste an image or gif link (giphy works) + enter" data-key="blink"></div>
  <div class="bar" style="margin-top:-6px">${chips('mani','bcat',['all',...cats])}<button class="pill ${f.withm?'on':''}" data-act="bwithm">${f.withm?'✓ ':''}manifestation photos</button></div>
  <div id="mboard">${own.length||fromM.length?`<div class="mboard">${own.map(tile).join('')}${fromM.map(mtile).join('')}</div>`:`<div class="empty bdrop">drop photos here, paste one, or add words</div>`}</div>`;
 }
@@ -883,7 +891,7 @@ const ACT={
  signout(){logout()},
  bedit(el){BED=BED===el.dataset.p?null:el.dataset.p;render()},
  bsty(el){const p=el.dataset.p;S.banners[p]={...(S.banners[p]||{}),s:el.dataset.s};touch()},
- blink(el){const p=el.dataset.p,v=($('#bl-'+p)||{}).value||'';if(!/^https?:\/\//.test(v.trim()))return toast('paste a full image link');const b=S.banners[p]||{};delPhoto(b.photo);S.banners[p]={...b,photo:v.trim()};touch()},
+ blink(el){const p=el.dataset.p,v=normImg(($('#bl-'+p)||{}).value||'');if(!imgLinkOk(v))return;const b=S.banners[p]||{};delPhoto(b.photo);S.banners[p]={...b,photo:v};touch()},
  bphotox(el){const p=el.dataset.p,b=S.banners[p]||{};delPhoto(b.photo);delete b.photo;S.banners[p]=b;touch()},
  f(el){F[el.dataset.pg][el.dataset.k]=el.dataset.v;render()},
  new(el){const k=el.dataset.kind;openEd(k,null,{entry:{date:today()},mani:{status:'manifesting',cat:F.mani.cat!=='all'?F.mani.cat:''},vid:{cat:F.vids.cat!=='all'&&F.vids.cat!=='starred'?F.vids.cat:''},session:{date:today()},adv:{}}[k])},
@@ -965,7 +973,7 @@ const ACT={
  efbool(el){const k=el.dataset.k;ED.d[k]=!ED.d[k];renderEd()},
  efphx(el){ED.d.photos.splice(+el.dataset.i,1);renderEd()},
  efcover(el){const i=+el.dataset.i,[u]=ED.d.photos.splice(i,1);ED.d.photos.unshift(u);renderEd()},
- efphlink(){const v=($('#ef-phlink').value||'').trim();if(!/^https?:\/\//.test(v))return toast('paste a full image link');ED.d.photos.push(v);renderEd()},
+ efphlink(){const v=normImg($('#ef-phlink').value||'');if(!imgLinkOk(v))return;ED.d.photos.push(v);renderEd()},
  auth(){doAuth()},
  authmode(){AUTHMODE=AUTHMODE==='up'?'in':'up';const e=$('#le').value;showLogin();$('#le').value=e},
 };
@@ -1023,7 +1031,7 @@ document.addEventListener('keydown',e=>{
  if(k==='aadd'){e.preventDefault();const v=$('#aadd').value.trim();if(!v)return;S.aff.unshift({id:uid(),t:v,by:$('#aby').value.trim(),kind:$('#ak').value,star:false,created:Date.now()});touch();const n=$('#aadd');if(n){n.value='';n.focus()}const b=$('#aby');if(b)b.value='';return}
  const v=t.value.trim();if(!v)return;e.preventDefault();
  if(k==='tadd'){ACT.tadd();return}
- if(k==='blink'){if(!/^https?:\/\//.test(v))return toast('paste a full image link');S.board.push({id:uid(),kind:'photo',url:v,cap:'',cat:F.mani.bcat!=='all'?F.mani.bcat:'',created:Date.now()});t.value='';touch();return}
+ if(k==='blink'){const u=normImg(v);if(!imgLinkOk(u))return;S.board.push({id:uid(),kind:'photo',url:u,cap:'',cat:F.mani.bcat!=='all'?F.mani.bcat:'',created:Date.now()});t.value='';touch();return}
  if(k==='ladd'){const l=LISTS[t.dataset.l]();l.push({id:uid(),t:v,c:false});t.value='';touch();const n=$('#add-'+t.dataset.l);if(n)n.focus()}
  if(k==='vadd'){t.value='';if(!/^https?:\/\//.test(v))return openEd('vid',null,{name:v,cat:F.vids.cat!=='all'&&F.vids.cat!=='starred'?F.vids.cat:''});openEd('vid',null,{link:v,cat:F.vids.cat!=='all'&&F.vids.cat!=='starred'?F.vids.cat:''});fetchTitle(v)}
 });
